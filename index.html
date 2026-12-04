@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HVACMON | Stage 4 connection test</title>
+<style>
+:root{color-scheme:light dark;font-family:system-ui,sans-serif}body{max-width:850px;margin:40px auto;padding:0 20px;line-height:1.55}h1{font-size:1.65rem;margin:0}h2{font-size:1.1rem}section{border:1px solid #8885;border-radius:8px;padding:18px;margin:16px 0}label{display:block;font-weight:600}input{box-sizing:border-box;width:100%;padding:10px;margin:6px 0 12px;font:inherit}button{padding:9px 16px;font:inherit;cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.84rem;max-height:340px;overflow:auto}small{color:inherit;opacity:.78}.pass{color:#24804c}.fail{color:#bb6222}.muted{opacity:.8}a{overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<h1>HVACMON — Stage 4A</h1>
+<p class="muted">GitHub Pages to local Arduino • Read-only compatibility test</p>
+<section><h2>Page environment</h2><div id="env"></div><p><small>No credentials, cloud API, polling or external scripts. All requests originate in this browser and go directly to the monitor you specify.</small></p></section>
+<section><label for="target">Monitor address</label><input id="target" type="text" placeholder="http://device.local or http://192.168.x.x" autocomplete="off" spellcheck="false"><button id="run">Run connection test</button><p id="note" role="status"></p><p id="direct"></p></section>
+<section><h2>Results</h2><div id="results" aria-live="polite">No tests run yet.</div></section>
+<section><h2>How to interpret the results</h2><p>Stage 3 intentionally has no CORS permission on the new API. The legacy INIT endpoint permits cross-origin reads. If INIT works but the new API fails from this page, browser-to-device transport is possible; add narrowly scoped CORS to the new API next. If INIT fails but the direct link works, inspect the browser developer console for mixed-content, local-network permission or CORS errors.</p><p>Do not disable browser security or expose the Arduino to the internet.</p></section>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+$('env').textContent = 'Origin: ' + location.origin + ' | Protocol: ' + location.protocol + ' | Secure context: ' + window.isSecureContext;
+function localBase(raw) {
+  raw=raw.trim(); if(!raw) throw Error('Enter the monitor hostname or IP address.');
+  if(!/^https?:\/\//i.test(raw))raw='http://'+raw;
+  const u=new URL(raw); const h=u.hostname.toLowerCase();
+  const ip=h.split('.').map(Number); const v4=/^\d+\.\d+\.\d+\.\d+$/.test(h)&&ip.every(n=>n>=0&&n<=255);
+  const privateIP=v4&&(ip[0]===10||(ip[0]===172&&ip[1]>=16&&ip[1]<=31)||(ip[0]===192&&ip[1]===168)||(ip[0]===169&&ip[1]===254));
+  if(u.protocol!=='http:'||u.username||u.password||u.pathname!=='/'||u.search||u.hash||!(h.endsWith('.local')||privateIP)) throw Error('Use an HTTP .local hostname or private IPv4 address, without a path or credentials.');
+  return u.origin;
+}
+function row(path){const box=document.createElement('div'); const title=document.createElement('h3'); const out=document.createElement('pre'); title.textContent=path+' — testing';box.append(title,out);$('results').append(box);return {title,out};}
+async function probe(base,path){
+ const {title,out}=row(path);const start=performance.now();const ctl=new AbortController();const timeout=setTimeout(()=>ctl.abort(),12000);
+ try{
+  const r=await fetch(base+path,{method:'GET',mode:'cors',credentials:'omit',redirect:'error',signal:ctl.signal,targetAddressSpace:'local'});
+  const body=await r.text(); const ms=Math.round(performance.now()-start);
+  if(!r.ok)throw Error('HTTP '+r.status+' '+body.slice(0,1000));
+  const json=JSON.parse(body);title.textContent=path+' — PASS ('+ms+' ms)';title.className='pass';out.textContent=JSON.stringify(json,null,2);return true;
+ }catch(e){title.textContent=path+' — FAIL';title.className='fail';out.textContent=e.name+': '+e.message+'\nSee browser console for the precise network/security reason.';return false;}
+ finally{clearTimeout(timeout);}
+}
+$('run').addEventListener('click',async()=>{
+ let base;try{base=localBase($('target').value);}catch(e){$('note').textContent=e.message;return;}
+ $('run').disabled=true;$('results').replaceChildren();$('direct').replaceChildren();
+ const a=document.createElement('a');a.href=base+'/api/info';a.target='_blank';a.rel='noopener noreferrer';a.textContent='Open API directly (control test)';$('direct').append(a);
+ $('note').textContent='Testing sequentially; allow local network access if the browser asks.';
+ try{const legacy=await probe(base,'/INIT');const info=await probe(base,'/api/info');const status=await probe(base,'/api/status');
+ $('note').textContent=legacy&&info&&status?'All tests passed.':legacy?'Legacy cross-origin access works. Check new API CORS next.':info&&status?'New API works; legacy control failed.':'Legacy control failed. Compare the direct link and inspect the browser console before changing firmware.';
+ }finally{$('run').disabled=false;}
+});
+</script>
+</body></html>
