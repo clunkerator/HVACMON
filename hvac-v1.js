@@ -1,4 +1,4 @@
-/* HVACMON web interface 26.1204S4B1fix1; firmware API v1 / vH1204S3. */
+/* HVACMON web interface 26.1204S4B2; firmware API v1 / vH1204S4. */
 /* This is a classic script: inline event handlers in the original UI use global functions. */
 const hvacRoot = document.getElementById('hvac-app');
 const hvacBoot = document.getElementById('hvac-boot');
@@ -14,7 +14,7 @@ function hvacBootFailure(message) {
 }
 
 
-  const version = "26.1204S4B1fix1";
+  const version = "26.1204S4B2";
   const queryString = window.location.search;
   const urlParams = new URLSearchParams(queryString);
 
@@ -274,6 +274,10 @@ function hvacBootFailure(message) {
     var nocache = "?nocache=" + Math.random() * 1000000;
     LOGrequest1.onreadystatechange = function() {
       if (this.readyState == 4) {  
+        if (this.status != 200) {
+          document.getElementById('dataInfo').textContent = 'Historical logs unavailable (HTTP '+this.status+'). Live monitoring remains available.';
+          goLiveAvail(); startDataRefresh(); return;
+        }
         if (this.status == 200) {
           if (this.responseText != null) {
             if (this.responseText.length > 10) {
@@ -959,11 +963,7 @@ function hvacBootFailure(message) {
         + "<body><tt><table style=\'width: 100%; border-collapse: collapse; background-color: #EAECEE\'><tr>"
           + "<td id=\'title\' style=\'text-align:left;\'>" + titleT + "</td>"
           + "</td><td style=\'text-align:right;\'>"
-            + "<button onClick=\"{"
-           + " var code = prompt(\'ENTER ACCESS CODE\'); if (code != null) "
-              + "{ document.getElementById(\'title\').innerHTML=\'LOADING...\';"
-                + "location.href=\'" + URL + "FILES?CODE=\' + code; }" 
-            + "}\">FILES</button> "
+            + "<button onClick=\"location.href='/FILES'\">FILES</button> "
             + "<button onClick=\'window.close()\' type=\'button\'>CLOSE</button>"
           + "</td>"
         + "</tr></table></tt>"
@@ -975,8 +975,52 @@ function hvacBootFailure(message) {
 
 // -- END SCRIPTS
 
+
+// Stage 4B2 LOGS-only manager. No arbitrary upload/rename or access codes in URLs.
+function startLogManager() {
+  document.title='HVACMON logs';
+  const style=document.createElement('style');
+  style.textContent='#hvac-app.logmgr{display:block;width:auto;max-width:740px;margin:20px auto;padding:0 12px} .logmgr *{text-align:left;white-space:normal} .logmgr table{width:100%;border-collapse:collapse} .logmgr th,.logmgr td{padding:8px;border-bottom:1px solid #ddd} .logmgr button{padding:7px;cursor:pointer} .logmgr input{padding:7px} .logmgr a{margin-right:8px}';
+  document.head.appendChild(style); hvacRoot.className='logmgr';
+  hvacRoot.innerHTML=`<h2>HVAC monitor — SD logs</h2><p><a href="/">Dashboard</a><a href="/STATUS">Diagnostics</a><a href="/CONFIG">Configuration</a></p><p><button id="log-refresh">Refresh list</button> <button id="log-reboot">Reboot monitor</button></p><p>Download raw log files. Older logs can be deleted with the admin code; today's and future logs are protected.</p><p><label>Filter filename <input id="log-filter" placeholder="YYMMDD"></label></p><p><label>Admin code (delete or reboot only) <input id="log-auth" type="password" maxlength="32" autocomplete="off"></label></p><p id="log-message" role="status">Loading...</p><table><thead><tr><th>Log file</th><th>Bytes</th><th>Actions</th></tr></thead><tbody id="log-rows"></tbody></table>`;
+  hvacBoot.hidden=true;
+  const el=id=>document.getElementById(id), msg=el('log-message');
+  let records=[], busy=false, today='';
+  function draw() {
+    const q=el('log-filter').value.trim().toUpperCase(), rows=el('log-rows'); rows.replaceChildren();
+    for(const f of records.filter(f=>f.name.toUpperCase().includes(q))) {
+      const tr=rows.insertRow();tr.insertCell().textContent=f.name;tr.insertCell().textContent=Number(f.bytes).toLocaleString();
+      const actions=tr.insertCell(), a=document.createElement('a');a.textContent='Download';a.href='/api/logs/download?NAME='+encodeURIComponent(f.name);a.download=f.name;actions.appendChild(a);
+      const del=document.createElement('button');del.textContent='Delete';del.disabled=busy||!today||f.name.slice(0,6)>=today;del.onclick=()=>removeLog(f.name);actions.appendChild(del);
+    }
+  }
+  async function jsonRequest(url,options={}) {
+    const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),60000);
+    try {const r=await fetch(url,{...options,cache:'no-store',signal:controller.signal});const data=await r.json();if(!r.ok)throw Error(data.error||('HTTP '+r.status));return data;}
+    finally {clearTimeout(timer);}
+  }
+  function lock(value){busy=value;el('log-refresh').disabled=value;el('log-reboot').disabled=value;draw();}
+  async function refresh(){if(busy)return;lock(true);msg.textContent='Reading SD log directory...';
+    try {const info=await jsonRequest('/api/info');today=info.clockValid&&/^\d{4}-\d{2}-\d{2}$/.test(info.todayYYYY_MM_DD)?info.todayYYYY_MM_DD.replace(/-/g,'').slice(2):'';
+      const data=await jsonRequest('/api/logs');records=(data.files||[]).filter(f=>/^\d{8}\.arr$/i.test(f.name)).sort((a,b)=>b.name.localeCompare(a.name));msg.textContent=records.length+' log files';}
+    catch(e){records=[];today='';msg.textContent='Log inventory unavailable: '+e.message;}
+    finally{lock(false);}
+  }
+  async function action(path,code){return jsonRequest(path,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({AUTH:code}).toString()});}
+  async function removeLog(name){if(busy||!today||name.slice(0,6)>=today)return;if(!confirm('Permanently delete '+name+'? Download a backup first.'))return;let code=el('log-auth').value;el('log-auth').value='';if(!code){msg.textContent='Enter the admin code first.';return;}lock(true);
+    try {await action('/api/logs/delete?NAME='+encodeURIComponent(name),code);records=records.filter(f=>f.name!==name);msg.textContent='Deleted '+name;}
+    catch(e){msg.textContent='Delete failed: '+e.message;}finally{code='';lock(false);}
+  }
+  async function reboot(){if(busy||!confirm('Restart this HVAC monitor?'))return;let code=el('log-auth').value;el('log-auth').value='';if(!code){msg.textContent='Enter the admin code first.';return;}lock(true);
+    try{await action('/api/reboot',code);msg.textContent='Restart requested. Reload after the monitor has restarted.';}
+    catch(e){msg.textContent='Restart response: '+e.message+'; check whether the device restarted.';}finally{code='';lock(false);}
+  }
+  el('log-filter').oninput=draw;el('log-refresh').onclick=refresh;el('log-reboot').onclick=reboot;refresh();
+}
+
 // Load Charts only after the original dashboard DOM and all functions are defined.
 (function startHVAC() {
+  if(location.pathname.toUpperCase()==="/FILES") { startLogManager(); return; }
   const chartLoader = document.createElement('script');
   chartLoader.src = 'https://www.gstatic.com/charts/loader.js';
   let chartReady = false;
