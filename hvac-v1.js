@@ -852,7 +852,8 @@ function hvacBootFailure(message) {
 
   function filterLogArr() {
     var logArrF = logArr.filter( function(a) {return a[0]!==undefined;} );
-    logArrF.sort( function(a,b) { return a[0]-b[0]; } );
+    //logArrF.sort( function(a,b) { return a[0]-b[0]; } );
+    logArrF.sort(function(a,b) { return (a[0]-b[0]) || (a[12]-b[12]); });
     // remov dupl if time [0] and millis [12] are same
     logArr = logArrF.filter( function(a,i,r) {return !((i>0)&&(r[i][0]==r[i-1][0])&&(r[i][12]==r[i-1][12]));} );
     latestLogTime = logArr.length ? logArr[logArr.length-1][0] : 0;
