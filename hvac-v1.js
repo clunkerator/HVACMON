@@ -60,7 +60,7 @@ function hvacBootFailure(message) {
   async function asyncLoadPage() {
     URLroute = "LAN";
     // -- continue
-    document.getElementById('loadingDiv').innerHTML = "LOADING... from " + URLroute + " " + lanIP;
+    document.getElementById('loadingDiv').innerHTML = "LOADING... "; //"from " + URLroute + " " + lanIP;
     goLiveNotAvail();
     stopDataRefresh(); 
     getJSONinit();
@@ -71,7 +71,7 @@ function hvacBootFailure(message) {
 
 // -- CHECK IF SERVER ON SAME LAN
 
-  async function checkURL() { return; }
+ // async function checkURL() { return; }
 
 
 // -- PERIODIC DATA REFRESH AND LIVE DATA
@@ -251,10 +251,10 @@ function hvacBootFailure(message) {
           fMem = objJSON.fMem;
           drawGauges();
           
-          var URLtext = URLroute;
-          if (URLroute != "LAN") URLtext = "<button onClick=\"checkURL();\" title=\"CHECK IF SITE ON SAME LAN\">" + URLroute + "</button>"
+          // var URLtext = URLroute;
+          //if (URLroute != "LAN") URLtext = "<button onClick=\"checkURL();\" title=\"CHECK IF SITE ON SAME LAN\">" + URLroute + "</button>"
            // "<a onCLick=\"checkURL();\" title=\"CHECK IF SITE ON SAME LAN\"><u>" + URLroute + "</u></a>";
-          document.getElementById('fMemT').innerHTML = "[" + String(parseInt(fMem / 100) / 10) +"k] " + URLtext;
+          document.getElementById('fMemT').innerHTML = "[" + String(parseInt(fMem / 100) / 10) +"k] "; // + URLtext;
 
           document.getElementById('loadingDiv').style.display = 'none'; 
           document.getElementById('mainTable').style.display = 'block'; 
