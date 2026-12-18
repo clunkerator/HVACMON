@@ -559,8 +559,10 @@ function hvacBootFailure(message) {
       if (logArr[i][17] && (logArr[i][17] != shtStatOK)) supOK = false;
 
       if (Math.abs(logArr[i][4]) > 10) tspOK = false;
-      if (tspOK && (logArr[i][4] > 0.5)) {
-        minTSPrange = -1; maxTSPrange = 4; barV = [ -0.9, -0.7, -0.5, -0.3, -0.1 ]; 
+//      if (tspOK && (logArr[i][4] > 0.5)) {
+//        minTSPrange = -1; maxTSPrange = 4; barV = [ -0.9, -0.7, -0.5, -0.3, -0.1 ]; 
+      if (tspOK && (logArr[i][4] > 0.75)) {
+        minTSPrange = -1/2; maxTSPrange = 2; barV = [ -0.9/2, -0.7/2, -0.5/2, -0.3/2, -0.1/2 ]; 
         vLaxisTicks = [ {v:-1, f:''}, 
           {v:-0.7, f:zoneName[0]},{v:-0.5, f:zoneName[1]}, {v:-0.3, f:zoneName[2]},{v:-0.1, f:zoneName[3]}, 
           {v:0, f:''}, 1, 2, {v:3,f:'TSP \"'}, {v:4,f:''} ];
